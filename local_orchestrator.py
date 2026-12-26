@@ -23,7 +23,7 @@ load_dotenv()
 
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
-ALLOW_DOMAINS = [ ]
+ALLOW_DOMAINS = [d.strip() for d in os.getenv("ALLOW_DOMAINS", "").split(",") if d.strip()]
 MAX_STEPS = int(os.getenv("MAX_STEPS", "20"))
 REQUIRE_CONFIRM_KEYWORDS = [k.strip().lower() for k in os.getenv("REQUIRE_CONFIRM_KEYWORDS", "").split(",") if k.strip()]
 ACTION_RETRY_COUNT = int(os.getenv("ACTION_RETRY_COUNT", "1"))
@@ -315,7 +315,7 @@ def _normalize_text(value: Any) -> Any:
         "â??": "’",
         "â€™": "’",
         "â€œ": "“",
-        "â€ ": "”",
+        "\u00e2\u20ac\ufffd": "\u201d",
         "â€“": "–",
         "â€”": "—",
         "Ã©": "é",
