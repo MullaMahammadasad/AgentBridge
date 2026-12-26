@@ -20,14 +20,19 @@ The implemented browser actions include navigate, screenshot, extract, click, ty
 
 ## Current reliability
 
-All 11 supplied run artifacts are marked `status: "done"`, but none should be interpreted as a clean end-to-end pass:
+All 11 supplied run artifacts are marked `status: "done"`, but none should be interpreted as a clean end-to-end pass. They were recorded before the current status, recovery and pagination fixes:
 
 - Navigation worked in an April 27 run.
 - Text extraction worked in isolation, including homepage title and quote/author extraction.
 - Pagination reached `/page/2/` in run `055949`, but extraction after the click returned null values.
 - Closed-browser or closed-target failures occurred without reliable invalidation of stale tab handles.
 - Some runs ended with a successful final state read even when a planned step had failed.
-- The orchestrator always reports `"done"` after a loop containing step-level errors, so inspect both `plan` and `results` when judging a run.
+
+The orchestrator now returns `partial` when results contain an error or a browser recovery. Focused tests are in `tests/test_pagination_cases.py`:
+
+```bash
+python -m unittest tests.test_pagination_cases -v
+```
 
 See `artifacts/` and `Project Progress and Milestones.docx` for the recorded evidence.
 
@@ -219,7 +224,7 @@ curl -X POST http://127.0.0.1:8001/run \
   }'
 ```
 
-Use `run_and_save` for JSON and CSV artifacts. The returned `status: "done"` means the orchestrator reached the end of its control flow; it does not mean every planned action succeeded.
+Use `run_and_save` for JSON and CSV artifacts. `status` is `done` when no error or browser recovery was recorded, `partial` when one was, and `failed` if the browser is unavailable before pagination. `done` does not prove the extracted data is complete or correct.
 
 ## Recorded artifact format
 
@@ -228,7 +233,7 @@ Each run artifact contains:
 - `plan.steps` - the planned action list.
 - `results` - step outcomes, errors, warnings, and pagination fallback items.
 - `final_state` - the final browser snapshot.
-- `status` - generally `done`, even with partial or failed steps.
+- `status` - `done`, `partial` or `failed`.
 
 Example plan shape:
 
@@ -259,9 +264,11 @@ The HTTP and WebSocket entry points are implementation prototypes. They have not
 ## Known gaps
 
 - No repeatable, fully passing navigation-extraction acceptance suite.
-- No verified tests or test runner entry point.
-- Plan completion is not separate from step failure in orchestrator responses.
-- Closed pages are not reliably removed or invalidated in tab state.
+- Tests cover pagination status and recovery only; there is no end-to-end suite or CI.
+- Confirmation never triggers unless `REQUIRE_CONFIRM_KEYWORDS` is set, and `/confirm` skips pagination.
+- `ALLOW_DOMAINS` does not check where a click leads.
+- The REST service has no authentication and listens on `0.0.0.0`.
+- A recovered browser restores the last navigated URL, not typed form text or other page state.
 - Extraction input validation is inconsistent.
 - Fallback pagination output lacks explicit provenance per source item.
 - `/execute-script` and `/tabs/close` reference missing library methods.
