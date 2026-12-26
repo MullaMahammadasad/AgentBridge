@@ -37,14 +37,17 @@ class JSONBrowser:
         await self.bridge.close()
 
     async def _wrap(self, action: str, fn):
+        recovered = False
         try:
             if self.limiter:
                 self.limiter.check(self.client_id)
 
+            recovered = await self.bridge.ensure_page()
             result = await fn()
             browser_state = await self.state.get_full_state()
             return {
                 "success": True,
+                "recovered": recovered,
                 "timestamp": datetime.utcnow().isoformat() + "Z",
                 "action": action,
                 "browser_state": browser_state,
@@ -59,6 +62,7 @@ class JSONBrowser:
 
             return {
                 "success": False,
+                "recovered": recovered,
                 "timestamp": datetime.utcnow().isoformat() + "Z",
                 "action": action,
                 "browser_state": browser_state,

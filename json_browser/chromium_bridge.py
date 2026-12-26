@@ -1,4 +1,4 @@
-import base64
+﻿import base64
 import os
 from pathlib import Path
 from typing import Optional
@@ -16,6 +16,7 @@ class ChromiumBridge:
         self._context = None
         self._pages = []
         self._active_page_index = 0
+        self._last_url: Optional[str] = None
         self.storage_state_path: Optional[str] = None
         self.downloads_dir: Optional[str] = None
         self.user_data_dir: Optional[str] = None
@@ -67,12 +68,21 @@ class ChromiumBridge:
         return f"page_{self._active_page_index}"
 
     async def close(self) -> None:
-        if self._context:
-            await self._context.close()
-        if self._browser:
-            await self._browser.close()
-        if self._playwright:
-            await self._playwright.stop()
+        try:
+            if self._context:
+                await self._context.close()
+        except Exception:
+            pass
+        try:
+            if self._browser:
+                await self._browser.close()
+        except Exception:
+            pass
+        try:
+            if self._playwright:
+                await self._playwright.stop()
+        except Exception:
+            pass
         self._playwright = None
         self._browser = None
         self._context = None
@@ -80,9 +90,54 @@ class ChromiumBridge:
         self._active_page_index = 0
         logger.info("Chromium closed")
 
+    async def ensure_page(self) -> bool:
+        context_closed = self._context is None
+        if not context_closed:
+            try:
+                self._context.pages
+            except Exception:
+                context_closed = True
+
+        if not context_closed and self._browser:
+            try:
+                context_closed = not self._browser.is_connected()
+            except Exception:
+                context_closed = True
+
+        page_closed = False
+        if not context_closed and self._pages:
+            try:
+                page_closed = self._pages[self._active_page_index].is_closed()
+            except Exception:
+                context_closed = True
+
+        if context_closed:
+            last_url = self._last_url
+            await self.close()
+            await self.launch(
+                storage_state_path=self.storage_state_path,
+                downloads_dir=self.downloads_dir,
+                user_data_dir=self.user_data_dir,
+            )
+            await self.new_page()
+            if last_url and last_url != "about:blank":
+                await self.navigate(last_url)
+            return True
+
+        if page_closed or not self._pages:
+            self._pages = [page for page in self._pages if not page.is_closed()]
+            if not self._pages:
+                await self.new_page()
+            else:
+                self._active_page_index = 0
+            return True
+
+        return False
+
     async def navigate(self, url: str) -> str:
         p = self._page()
         await p.goto(url, wait_until="domcontentloaded")
+        self._last_url = p.url
         return p.url
 
     async def screenshot_b64(self, full_page: bool = False) -> str:

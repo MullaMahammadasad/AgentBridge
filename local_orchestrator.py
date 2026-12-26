@@ -23,7 +23,7 @@ load_dotenv()
 
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
-ALLOW_DOMAINS = [d.strip() for d in os.getenv("ALLOW_DOMAINS", "").split(",") if d.strip()]
+ALLOW_DOMAINS = [ ]
 MAX_STEPS = int(os.getenv("MAX_STEPS", "20"))
 REQUIRE_CONFIRM_KEYWORDS = [k.strip().lower() for k in os.getenv("REQUIRE_CONFIRM_KEYWORDS", "").split(",") if k.strip()]
 ACTION_RETRY_COUNT = int(os.getenv("ACTION_RETRY_COUNT", "1"))
@@ -299,7 +299,7 @@ def _dedupe_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     seen = set()
     deduped: List[Dict[str, Any]] = []
     for item in items:
-        key = (item.get("title"), item.get("price"))
+        key = tuple(sorted(item.items()))
         if key in seen:
             continue
         seen.add(key)
@@ -315,7 +315,7 @@ def _normalize_text(value: Any) -> Any:
         "â??": "’",
         "â€™": "’",
         "â€œ": "“",
-        "â€�": "”",
+        "â€ ": "”",
         "â€“": "–",
         "â€”": "—",
         "Ã©": "é",
@@ -452,6 +452,22 @@ async def get_browser(profile_name: str, headless: bool) -> JSONBrowser:
     return browser
 
 
+def _raise_for_browser_failure(result: Dict[str, Any]) -> Dict[str, Any]:
+    if result.get("success") is False:
+        raise RuntimeError(result.get("error") or "Browser action failed")
+    return result
+
+
+def _status_from_results(results: List[Dict[str, Any]]) -> str:
+    has_error = any(
+        "error" in result
+        or result.get("recovered")
+        or (isinstance(result.get("result"), dict) and result["result"].get("recovered"))
+        for result in results
+    )
+    return "partial" if has_error else "done"
+
+
 async def execute_step(b: JSONBrowser, step: Action) -> Dict[str, Any]:
     a = step.action
     p = step.params or {}
@@ -462,34 +478,34 @@ async def execute_step(b: JSONBrowser, step: Action) -> Dict[str, Any]:
             raise ValueError("navigate requires url")
         if not is_domain_allowed(url):
             raise ValueError(f"Domain not allowed: {url}")
-        return await b.navigate(url)
+        return _raise_for_browser_failure(await b.navigate(url))
 
     if a == "click":
-        return await b.click(p["css"], timeout=p.get("timeout", 5000))
+        return _raise_for_browser_failure(await b.click(p["css"], timeout=p.get("timeout", 5000)))
 
     if a == "type":
-        return await b.type(
+        return _raise_for_browser_failure(await b.type(
             p["css"],
             p["text"],
             clear=p.get("clear", True),
             timeout=p.get("timeout", 5000),
-        )
+        ))
 
     if a == "select":
-        return await b.select(p["css"], p["value"], timeout=p.get("timeout", 5000))
+        return _raise_for_browser_failure(await b.select(p["css"], p["value"], timeout=p.get("timeout", 5000)))
 
     if a == "wait_for":
-        return await b.wait_for(
+        return _raise_for_browser_failure(await b.wait_for(
             p["css"],
             timeout=p.get("timeout", 5000),
             state=p.get("state", "visible"),
-        )
+        ))
 
     if a == "extract":
-        return await b.extract(p["patterns"])
+        return _raise_for_browser_failure(await b.extract(p["patterns"]))
 
     if a == "screenshot":
-        return await b.screenshot(full_page=p.get("full_page", False))
+        return _raise_for_browser_failure(await b.screenshot(full_page=p.get("full_page", False)))
 
     raise ValueError(f"Unsupported action: {a}")
 
@@ -658,6 +674,7 @@ async def _run_internal(req: RunRequest) -> Dict[str, Any]:
         if item_selector and fields and next_selector:
             all_items: List[Dict[str, Any]] = []
             page_num = 1
+            matched_next = False
             try:
                 while True:
                     effective_fields = _ensure_list_fields(_prefix_fields_with_item_selector(fields, item_selector))
@@ -685,15 +702,49 @@ async def _run_internal(req: RunRequest) -> Dict[str, Any]:
                     if page_num >= max_pages:
                         break
 
+                    next_locator = b.bridge._page().locator(next_selector)
+                    if await next_locator.count() == 0:
+                        if not matched_next:
+                            results.append({
+                                "index": len(results) + 1,
+                                "error": f"Could not confirm there is only one page after page {page_num}",
+                                "fallback": True,
+                            })
+                        break
+
+                    if await next_locator.is_disabled():
+                        break
+
                     try:
-                        await b.click(next_selector, timeout=2000)
+                        r = await b.click(next_selector, timeout=2000)
+                        if not r["success"]:
+                            raise RuntimeError(r["error"])
+                        matched_next = True
+                        if r.get("recovered"):
+                            results.append({
+                                "index": len(results) + 1,
+                                "error": f"Pagination stopped early on page {page_num}: browser recovered",
+                                "recovered": True,
+                                "fallback": True,
+                            })
+                            break
                         await asyncio.sleep(1)
-                        await b.wait_for(item_selector, timeout=3000)
+                        r = await b.wait_for(item_selector, timeout=3000)
+                        if not r["success"]:
+                            raise RuntimeError(r["error"])
+                        if r.get("recovered"):
+                            results.append({
+                                "index": len(results) + 1,
+                                "error": f"Pagination stopped early on page {page_num}: browser recovered",
+                                "recovered": True,
+                                "fallback": True,
+                            })
+                            break
                         page_num += 1
                     except Exception as click_exc:
                         results.append({
                             "index": len(results) + 1,
-                            "warning": f"No more pages after page {page_num}: {click_exc}",
+                            "error": f"Pagination stopped early on page {page_num}: {click_exc}",
                             "fallback": True,
                         })
                         break
@@ -719,8 +770,9 @@ async def _run_internal(req: RunRequest) -> Dict[str, Any]:
                 "fallback": True,
             })
 
+    status = _status_from_results(results)
     return {
-        "status": "done",
+        "status": status,
         "plan": plan_json,
         "results": results,
         "final_state": await b.get_state()
@@ -762,7 +814,11 @@ async def confirm_run(req: ConfirmRequest):
             continue
 
     pending_confirmations.pop(req.run_id, None)
-    return {"status": "done", "results": results, "final_state": await b.get_state()}
+    return {
+        "status": _status_from_results(results),
+        "results": results,
+        "final_state": await b.get_state(),
+    }
 
 
 @app.post("/shutdown")
