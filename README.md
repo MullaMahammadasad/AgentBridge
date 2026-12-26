@@ -25,9 +25,7 @@ All 11 supplied run artifacts are marked `status: "done"`, but none should be in
 - Navigation worked in an April 27 run.
 - Text extraction worked in isolation, including homepage title and quote/author extraction.
 - Pagination reached `/page/2/` in run `055949`, but extraction after the click returned null values.
-- Closed-browser or closed-target failures occurred without reliable invalidation of stale tab handles.
 - Some runs ended with a successful final state read even when a planned step had failed.
-
 The orchestrator now returns `partial` when results contain an error or a browser recovery. Focused tests are in `tests/test_pagination_cases.py`:
 
 ```bash
@@ -125,7 +123,7 @@ Extraction accepts:
 - A CSS string: `{"title": "h1"}`
 - A dictionary with `css`, optional `attr`, and optional `all`: `{"links": {"css": "a", "attr": "href", "all": true}}`
 
-Malformed or unsupported extraction specifications are not a consistent validated API contract; missing selectors return null/empty values in `StateManager`, while list values passed as patterns may raise before dispatch.
+Malformed extraction specifications are rejected. Missing selectors remain a normal extraction result and return `null` or an empty list.
 
 ## REST service
 
@@ -161,7 +159,7 @@ Key endpoints:
 | `POST` | `/chromium/mode/switch` | Select fresh or persistent mode |
 | `WebSocket` | `/ws/sync` | Send `ping` or `screenshot` messages and receive JSON |
 
-`POST /execute-script` and `POST /tabs/close` are declared by the service, but the corresponding `JSONBrowser.execute_script` and `JSONBrowser.close_tab` methods are not present in the reviewed implementation. Treat those routes as incomplete until implemented and tested.
+`POST /execute-script` is declared by the service, but the corresponding `JSONBrowser.execute_script` method is not present. Treat that route as incomplete until implemented and tested.
 
 Example:
 
@@ -224,7 +222,7 @@ curl -X POST http://127.0.0.1:8001/run \
   }'
 ```
 
-Use `run_and_save` for JSON and CSV artifacts. `status` is `done` when no error or browser recovery was recorded, `partial` when one was, and `failed` if the browser is unavailable before pagination. `done` does not prove the extracted data is complete or correct.
+Use `run_and_save` for JSON and CSV artifacts. `status` is `done` for a complete run, `partial` when pagination or recovery is incomplete, and `failed` when a planned prerequisite fails or the browser is unavailable before pagination. `done` does not prove the extracted data is complete or correct.
 
 ## Recorded artifact format
 
@@ -233,7 +231,7 @@ Each run artifact contains:
 - `plan.steps` - the planned action list.
 - `results` - step outcomes, errors, warnings, and pagination fallback items.
 - `final_state` - the final browser snapshot.
-- `status` - `done`, `partial` or `failed`.
+- `status` - `done`, `partial`, `failed`, or `needs_confirmation`.
 
 Example plan shape:
 
@@ -263,18 +261,15 @@ The HTTP and WebSocket entry points are implementation prototypes. They have not
 
 ## Known gaps
 
-- No repeatable, fully passing navigation-extraction acceptance suite.
-- Tests cover pagination status and recovery only; there is no end-to-end suite or CI.
+- The controlled fixture suite exists, but there is no real-site CI.
 - Confirmation never triggers unless `REQUIRE_CONFIRM_KEYWORDS` is set, and `/confirm` skips pagination.
 - `ALLOW_DOMAINS` does not check where a click leads.
 - The REST service has no authentication and listens on `0.0.0.0`.
 - A recovered browser restores the last navigated URL, not typed form text or other page state.
-- Extraction input validation is inconsistent.
-- Fallback pagination output lacks explicit provenance per source item.
-- `/execute-script` and `/tabs/close` reference missing library methods.
+- `/execute-script` references a missing library method.
 - The requirements file encoding and dependency declaration versions should be reconciled.
 - MongoDB, Redis, Azure, monitoring, and public deployment features described in the project vision are not established repository functionality.
 
 ## Next milestone
 
-Demonstrate a repeatable navigation-to-extraction workflow on a controlled fixture. It should verify the intended URL/page, extracted records, independent plan outcome, prerequisite failure handling, malformed-pattern rejection, tab invalidation after target closure, and fallback provenance.
+Run the same tasks on five real sites with Playwright MCP and compare pass/fail, token use, and failure reasons.

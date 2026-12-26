@@ -102,6 +102,11 @@ class JSONBrowser:
             return await self.tabs.switch_tab(tab_id)
         return await self._wrap("switch_tab", run)
 
+    async def close_tab(self, tab_id: str):
+        async def run():
+            return await self.tabs.close_tab(tab_id)
+        return await self._wrap("close_tab", run)
+
     async def get_state(self):
         async def run():
             return await self.state.get_full_state()

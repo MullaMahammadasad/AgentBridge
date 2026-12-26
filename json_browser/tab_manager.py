@@ -12,3 +12,7 @@ class TabManager:
     async def switch_tab(self, tab_id: str):
         await self.bridge.switch_page(tab_id)
         return {"id": tab_id}
+
+    async def close_tab(self, tab_id: str):
+        await self.bridge.close_page(tab_id)
+        return {"id": tab_id}

@@ -604,6 +604,7 @@ async def _run_internal(req: RunRequest) -> Dict[str, Any]:
         return {"status": "needs_confirmation", "run_id": run_id, "plan": plan_json}
 
     results = []
+    plan_failed = False
 
     # Run AI-planned steps:
     for i, step in enumerate(plan.steps, start=1):
@@ -612,7 +613,20 @@ async def _run_internal(req: RunRequest) -> Dict[str, Any]:
             results.append({"index": i, "step": step.model_dump(), "result": r})
         except Exception as e:
             results.append({"index": i, "step": step.model_dump(), "error": str(e)})
-            continue
+            plan_failed = True
+            break
+
+    if plan_failed:
+        try:
+            final_state = await b.get_state()
+        except Exception:
+            final_state = None
+        return {
+            "status": "failed",
+            "plan": plan_json,
+            "results": results,
+            "final_state": final_state,
+        }
 
     # Defensive: check browser is alive before fallback
     try:
@@ -805,19 +819,25 @@ async def confirm_run(req: ConfirmRequest):
     b = await get_browser(rr.profile_name, rr.headless)
 
     results = []
+    plan_failed = False
     for i, step in enumerate(plan.steps, start=1):
         try:
             r = await execute_step_with_retry(b, step, ACTION_RETRY_COUNT)
             results.append({"index": i, "step": step.model_dump(), "result": r})
         except Exception as e:
             results.append({"index": i, "step": step.model_dump(), "error": str(e)})
-            continue
+            plan_failed = True
+            break
 
     pending_confirmations.pop(req.run_id, None)
+    try:
+        final_state = await b.get_state()
+    except Exception:
+        final_state = None
     return {
-        "status": _status_from_results(results),
+        "status": "failed" if plan_failed else _status_from_results(results),
         "results": results,
-        "final_state": await b.get_state(),
+        "final_state": final_state,
     }
 
 

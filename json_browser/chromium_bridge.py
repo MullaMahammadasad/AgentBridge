@@ -15,6 +15,8 @@ class ChromiumBridge:
         self._browser = None
         self._context = None
         self._pages = []
+        self._page_ids = []
+        self._next_page_id = 0
         self._active_page_index = 0
         self._last_url: Optional[str] = None
         self.storage_state_path: Optional[str] = None
@@ -45,9 +47,15 @@ class ChromiumBridge:
                 )
                 self._browser = None
                 self._pages = list(self._context.pages)
+                self._page_ids = []
+                for _ in self._pages:
+                    self._page_ids.append(f"page_{self._next_page_id}")
+                    self._next_page_id += 1
                 if not self._pages:
                     page = await self._context.new_page()
                     self._pages = [page]
+                    self._page_ids = [f"page_{self._next_page_id}"]
+                    self._next_page_id += 1
                 self._active_page_index = 0
                 logger.info("Chromium launched (persistent profile)")
                 return
@@ -63,9 +71,12 @@ class ChromiumBridge:
 
     async def new_page(self) -> str:
         page = await self._context.new_page()
+        page_id = f"page_{self._next_page_id}"
+        self._next_page_id += 1
         self._pages.append(page)
+        self._page_ids.append(page_id)
         self._active_page_index = len(self._pages) - 1
-        return f"page_{self._active_page_index}"
+        return page_id
 
     async def close(self) -> None:
         try:
@@ -87,6 +98,8 @@ class ChromiumBridge:
         self._browser = None
         self._context = None
         self._pages = []
+        self._page_ids = []
+        self._next_page_id = 0
         self._active_page_index = 0
         logger.info("Chromium closed")
 
@@ -125,7 +138,13 @@ class ChromiumBridge:
             return True
 
         if page_closed or not self._pages:
-            self._pages = [page for page in self._pages if not page.is_closed()]
+            alive_pages = [
+                (page, page_id)
+                for page, page_id in zip(self._pages, self._page_ids)
+                if not page.is_closed()
+            ]
+            self._pages = [page for page, _ in alive_pages]
+            self._page_ids = [page_id for _, page_id in alive_pages]
             if not self._pages:
                 await self.new_page()
             else:
@@ -145,11 +164,29 @@ class ChromiumBridge:
         return base64.b64encode(data).decode("utf-8")
 
     async def list_pages(self):
-        return [{"id": f"page_{i}", "url": p.url} for i, p in enumerate(self._pages)]
+        return [
+            {"id": page_id, "url": page.url}
+            for page_id, page in zip(self._page_ids, self._pages)
+        ]
 
     async def switch_page(self, page_id: str) -> None:
-        idx = int(page_id.split("_", 1)[1])
-        self._active_page_index = idx
+        if page_id not in self._page_ids:
+            raise ValueError(f"Unknown tab: {page_id}")
+        self._active_page_index = self._page_ids.index(page_id)
+
+    async def close_page(self, page_id: str) -> None:
+        if page_id not in self._page_ids:
+            raise ValueError(f"Unknown tab: {page_id}")
+        idx = self._page_ids.index(page_id)
+        await self._pages[idx].close()
+        self._pages.pop(idx)
+        self._page_ids.pop(idx)
+        if self._active_page_index == idx:
+            self._active_page_index = 0
+        elif self._active_page_index > idx:
+            self._active_page_index -= 1
+        if not self._pages:
+            await self.new_page()
 
     async def click(self, css: str, timeout: int = 5000) -> None:
         await self._page().locator(css).first.click(timeout=timeout)

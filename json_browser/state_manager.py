@@ -33,7 +33,7 @@ class StateManager:
             state["tabs"] = []
 
         try:
-            state["active_tab_id"] = f"page_{self.bridge._active_page_index}"
+            state["active_tab_id"] = self.bridge._page_ids[self.bridge._active_page_index]
         except Exception as e:
             logger.error(f"State error (active_tab_id): {e}")
             state["active_tab_id"] = None
@@ -56,6 +56,16 @@ class StateManager:
         extracted = {}
 
         for key, spec in patterns.items():
+            if isinstance(spec, str):
+                if not spec.strip():
+                    raise ValueError(f"Malformed extraction pattern for {key}: selector is empty")
+            elif isinstance(spec, dict):
+                css = spec.get("css")
+                if not isinstance(css, str) or not css.strip():
+                    raise ValueError(f"Malformed extraction pattern for {key}: css is required")
+            else:
+                raise ValueError(f"Malformed extraction pattern for {key}: expected a selector or dict")
+
             try:
                 # ---- string spec: {"key": "css"} ----
                 if isinstance(spec, str):
