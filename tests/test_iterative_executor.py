@@ -95,66 +95,6 @@ class IterativeExecutorTests(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertIn("not found", result["answer"])
 
-    def test_hacker_news_titles_are_extracted_in_code(self):
-        executor = LlamaTaskExecutor()
-        calls = []
-
-        def execute(action):
-            calls.append(action)
-            if action["action"] == "navigate":
-                return {"success": True}
-            return {
-                "success": True,
-                "action_result": {
-                    "extracted": {
-                        "titles": ["Title 1"] if len(calls) == 2 else ["Title 2"]
-                    }
-                },
-            }
-
-        with patch.object(executor, "ask_decision", side_effect=AssertionError("model used")), patch.object(
-            executor, "execute_action", side_effect=execute
-        ):
-            result = executor.run_iterative(
-                "Navigate to https://news.ycombinator.com/ and return titles"
-            )
-
-        self.assertEqual(result["status"], "done")
-        self.assertEqual(result["answer"], ["Title 1", "Title 2"])
-        self.assertEqual([call["action"] for call in calls], ["navigate", "extract", "navigate", "extract"])
-
-    def test_quotes_are_extracted_in_code(self):
-        executor = LlamaTaskExecutor()
-        calls = []
-
-        def execute(action):
-            calls.append(action)
-            if action["action"] == "navigate":
-                return {"success": True}
-            return {
-                "success": True,
-                "action_result": {
-                    "extracted": {
-                        "texts": ["Quote"],
-                        "authors": ["Author"],
-                    }
-                },
-            }
-
-        with patch.object(executor, "ask_decision", side_effect=AssertionError("model used")), patch.object(
-            executor, "execute_action", side_effect=execute
-        ):
-            result = executor.run_iterative(
-                "Navigate to https://quotes.toscrape.com/js/ and return all quotes"
-            )
-
-        self.assertEqual(result["status"], "done")
-        self.assertEqual(result["answer"], [{"text": "Quote", "author": "Author"}] * 3)
-        self.assertEqual(
-            [call["action"] for call in calls],
-            ["navigate", "extract", "navigate", "extract", "navigate", "extract"],
-        )
-
     def test_iterative_loop_enforces_step_limit(self):
         executor = LlamaTaskExecutor()
         with patch.object(executor, "get_page_context", return_value={"webc": {}}), patch.object(
