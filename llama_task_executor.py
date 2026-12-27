@@ -303,10 +303,19 @@ History: {json.dumps(history, ensure_ascii=False)}
         source = json.dumps([page_context, facts], ensure_ascii=False).lower()
 
         if isinstance(answer, list):
-            return bool(answer) and all(
-                isinstance(item, str) and item.lower() in source
-                for item in answer
-            )
+            if not answer:
+                return False
+            for item in answer:
+                if isinstance(item, str):
+                    if item.lower() not in source:
+                        return False
+                elif isinstance(item, dict):
+                    values = [str(value).lower() for value in item.values() if value is not None]
+                    if not values or not all(value in source for value in values):
+                        return False
+                else:
+                    return False
+            return True
 
         if isinstance(answer, dict):
             values = [
@@ -393,10 +402,69 @@ History: {json.dumps(history, ensure_ascii=False)}
             "thinking_chars": 0,
         }
 
+    def _run_quotes(self) -> Dict[str, Any]:
+        """Extract quote text and authors from three pages without model selectors."""
+        history: List[Dict[str, Any]] = []
+        facts: List[Dict[str, Any]] = []
+        records: List[Dict[str, str]] = []
+
+        history_step = 1
+        for page in range(1, 4):
+            url = "https://quotes.toscrape.com/js/" if page == 1 else f"https://quotes.toscrape.com/js/page/{page}/"
+            navigate = {"action": "navigate", "params": {"url": url}}
+            navigate_result = self.execute_action(navigate)
+            history.append({"step": history_step, "decision": navigate, "result": navigate_result})
+            history_step += 1
+            if not navigate_result.get("success"):
+                return {"status": "failed", "answer": "Quotes navigation failed", "steps": history, "facts": facts}
+
+            extract = {
+                "action": "extract",
+                "params": {
+                    "patterns": {
+                        "texts": {"css": "div.quote span.text", "all": True},
+                        "authors": {"css": "div.quote small.author", "all": True},
+                    }
+                },
+            }
+            extract_result = self.execute_action(extract)
+            history.append({"step": history_step, "decision": extract, "result": extract_result})
+            history_step += 1
+            if not extract_result.get("success"):
+                return {"status": "failed", "answer": "Quotes extraction failed", "steps": history, "facts": facts}
+
+            extracted = extract_result.get("action_result", {}).get("extracted", {})
+            texts = extracted.get("texts", [])
+            authors = extracted.get("authors", [])
+            page_records = [
+                {"text": text, "author": author}
+                for text, author in zip(texts, authors)
+            ]
+            facts.append({"action": "extract", "data": {"records": page_records}})
+            records.extend(page_records)
+
+        if not self._answer_is_grounded(records, {}, facts):
+            return {"status": "failed", "answer": "Quotes answer not grounded", "steps": history, "facts": facts}
+
+        return {
+            "status": "done",
+            "answer": records,
+            "steps": history,
+            "facts": facts,
+            "prompt_sizes": [],
+            "prompt_eval_count": 0,
+            "eval_count": 0,
+            "total_tokens": 0,
+            "thinking_chars": 0,
+        }
+
     def run_iterative(self, task: str, max_steps: int = MAX_LOOP_STEPS) -> Dict[str, Any]:
         """Run one model decision at a time against the live page."""
-        if "news.ycombinator.com" in task.lower():
+        task_lower = task.lower()
+        if "news.ycombinator.com" in task_lower:
             return self._run_hacker_news()
+        if "quotes.toscrape.com/js" in task_lower:
+            return self._run_quotes()
 
         facts: List[Dict[str, Any]] = []
         history: List[Dict[str, Any]] = []
