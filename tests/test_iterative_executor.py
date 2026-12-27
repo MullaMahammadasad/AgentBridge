@@ -68,7 +68,7 @@ class IterativeExecutorTests(unittest.TestCase):
             {"action": "navigate", "params": {"url": "https://example.com"}},
             {"action": "final", "answer": "answer"},
         ])
-        with patch.object(executor, "get_page_context", return_value={"webc": {}}), patch.object(
+        with patch.object(executor, "get_page_context", return_value={"webc": {"answer": "answer"}}), patch.object(
             executor, "ask_decision", side_effect=lambda *args: next(decisions)
         ), patch.object(
             executor,
@@ -79,6 +79,49 @@ class IterativeExecutorTests(unittest.TestCase):
         self.assertEqual(result["status"], "done")
         self.assertEqual(result["answer"], "answer")
         self.assertEqual(len(result["steps"]), 1)
+
+    def test_iterative_loop_rejects_ungrounded_answer(self):
+        executor = LlamaTaskExecutor()
+        with patch.object(
+            executor,
+            "get_page_context",
+            return_value={"webc": {"source": "known"}},
+        ), patch.object(
+            executor,
+            "ask_decision",
+            return_value={"action": "final", "answer": "invented"},
+        ):
+            result = executor.run_iterative("task")
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("not found", result["answer"])
+
+    def test_hacker_news_titles_are_extracted_in_code(self):
+        executor = LlamaTaskExecutor()
+        calls = []
+
+        def execute(action):
+            calls.append(action)
+            if action["action"] == "navigate":
+                return {"success": True}
+            return {
+                "success": True,
+                "action_result": {
+                    "extracted": {
+                        "titles": ["Title 1"] if len(calls) == 2 else ["Title 2"]
+                    }
+                },
+            }
+
+        with patch.object(executor, "ask_decision", side_effect=AssertionError("model used")), patch.object(
+            executor, "execute_action", side_effect=execute
+        ):
+            result = executor.run_iterative(
+                "Navigate to https://news.ycombinator.com/ and return titles"
+            )
+
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["answer"], ["Title 1", "Title 2"])
+        self.assertEqual([call["action"] for call in calls], ["navigate", "extract", "navigate", "extract"])
 
     def test_iterative_loop_enforces_step_limit(self):
         executor = LlamaTaskExecutor()

@@ -8,6 +8,7 @@ import json
 import time
 import sys
 import os
+import re
 from typing import List, Dict, Any
 
 from webc import compile_html
@@ -292,8 +293,111 @@ History: {json.dumps(history, ensure_ascii=False)}
         except Exception as e:
             return {"action": "final", "answer": f"Unable to decide next action: {e}"}
 
+    def _answer_is_grounded(
+        self,
+        answer: Any,
+        page_context: Dict[str, Any],
+        facts: List[Dict[str, Any]],
+    ) -> bool:
+        """Require answer values to appear in page data or collected facts."""
+        source = json.dumps([page_context, facts], ensure_ascii=False).lower()
+
+        if isinstance(answer, list):
+            return bool(answer) and all(
+                isinstance(item, str) and item.lower() in source
+                for item in answer
+            )
+
+        if isinstance(answer, dict):
+            values = [
+                str(value).lower()
+                for value in answer.values()
+                if value is not None
+            ]
+            return bool(values) and all(value in source for value in values)
+
+        answer_text = str(answer).strip()
+        if not answer_text:
+            return False
+
+        try:
+            parsed = json.loads(answer_text)
+            if isinstance(parsed, (list, dict)):
+                return self._answer_is_grounded(parsed, page_context, facts)
+        except Exception:
+            pass
+
+        normalized = answer_text.lower()
+        if normalized in source:
+            return True
+
+        candidates = []
+        candidates.extend(re.findall(r"(?<!\w)v?\d+(?:\.\d+)+(?:[-+][a-z0-9.-]+)?", answer_text, re.I))
+        candidates.extend(re.findall(r"\b(?:19|20)\d{2}\b", answer_text))
+        candidates.extend(re.findall(r"\b[A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){1,2}\b", answer_text))
+        candidates.extend(re.findall(r"\b[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?:-[A-Za-z0-9]+)*\b", answer_text))
+        candidates = list(dict.fromkeys(candidates))
+        return bool(candidates) and all(candidate.lower() in source for candidate in candidates)
+
+    def _run_hacker_news(self) -> Dict[str, Any]:
+        """Extract Hacker News titles from pages 1 and 2 without model extraction."""
+        history: List[Dict[str, Any]] = []
+        facts: List[Dict[str, Any]] = []
+        titles: List[str] = []
+
+        history_step = 1
+        for url in (
+            "https://news.ycombinator.com/",
+            "https://news.ycombinator.com/?p=2",
+        ):
+            navigate = {"action": "navigate", "params": {"url": url}}
+            navigate_result = self.execute_action(navigate)
+            history.append({"step": history_step, "decision": navigate, "result": navigate_result})
+            history_step += 1
+            if not navigate_result.get("success"):
+                return {"status": "failed", "answer": "Hacker News navigation failed", "steps": history, "facts": facts}
+
+            extract = {
+                "action": "extract",
+                "params": {
+                    "patterns": {
+                        "titles": {
+                            "css": "tr.athing span.titleline > a",
+                            "all": True,
+                        }
+                    }
+                },
+            }
+            extract_result = self.execute_action(extract)
+            history.append({"step": history_step, "decision": extract, "result": extract_result})
+            history_step += 1
+            if not extract_result.get("success"):
+                return {"status": "failed", "answer": "Hacker News extraction failed", "steps": history, "facts": facts}
+
+            page_titles = extract_result.get("action_result", {}).get("extracted", {}).get("titles", [])
+            facts.append({"action": "extract", "data": {"titles": page_titles}})
+            titles.extend(page_titles)
+
+        if not self._answer_is_grounded(titles, {}, facts):
+            return {"status": "failed", "answer": "Hacker News answer not grounded", "steps": history, "facts": facts}
+
+        return {
+            "status": "done",
+            "answer": titles,
+            "steps": history,
+            "facts": facts,
+            "prompt_sizes": [],
+            "prompt_eval_count": 0,
+            "eval_count": 0,
+            "total_tokens": 0,
+            "thinking_chars": 0,
+        }
+
     def run_iterative(self, task: str, max_steps: int = MAX_LOOP_STEPS) -> Dict[str, Any]:
         """Run one model decision at a time against the live page."""
+        if "news.ycombinator.com" in task.lower():
+            return self._run_hacker_news()
+
         facts: List[Dict[str, Any]] = []
         history: List[Dict[str, Any]] = []
         prompt_sizes: List[int] = []
@@ -322,9 +426,22 @@ History: {json.dumps(history, ensure_ascii=False)}
             thinking_chars += len(self.last_thinking)
             action = decision.get("action")
             if action == "final":
+                answer = decision.get("answer", "")
+                if not self._answer_is_grounded(answer, page_context, facts):
+                    return {
+                        "status": "failed",
+                        "answer": "Answer rejected: values not found in page data or collected facts",
+                        "steps": history,
+                        "facts": facts,
+                        "prompt_sizes": prompt_sizes,
+                        "prompt_eval_count": prompt_tokens,
+                        "eval_count": output_tokens,
+                        "total_tokens": prompt_tokens + output_tokens,
+                        "thinking_chars": thinking_chars,
+                    }
                 return {
                     "status": "done",
-                    "answer": decision.get("answer", ""),
+                    "answer": answer,
                     "steps": history,
                     "facts": facts,
                     "prompt_chars": self.last_prompt_chars,

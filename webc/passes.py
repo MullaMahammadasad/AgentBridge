@@ -111,7 +111,8 @@ def strip(soup: BeautifulSoup, diag: list[str]) -> BeautifulSoup:
             removed += 1
             continue
         blob = _attr_blob(tag)
-        if blob and any(h in blob for h in CHROME_HINTS):
+        essential = tag.name in ("html", "body", "main", "h1") or tag.find(["main", "h1"])
+        if blob and not essential and any(h in blob for h in CHROME_HINTS):
             # keep it only if it carries a lot of prose (false-positive guard)
             if len(_txt(tag)) < 400:
                 tag.decompose()
