@@ -7,12 +7,20 @@ import requests
 import json
 import time
 import sys
+import os
 from typing import List, Dict, Any
+
+from webc import compile_html
 
 # Configuration
 BROWSER_API_URL = "http://127.0.0.1:8000"
 OLLAMA_API_URL = "http://127.0.0.1:11434/api/generate"
-OLLAMA_MODEL = "qwen2.5:1.5b-instruct"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
+OLLAMA_CHECK_TIMEOUT = int(os.getenv("OLLAMA_CHECK_TIMEOUT", "30"))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "32768"))
+WEBC_BUDGET = int(os.getenv("WEBC_BUDGET", "4000"))
+MAX_LOOP_STEPS = int(os.getenv("MAX_LOOP_STEPS", "10"))
 
 class LlamaTaskExecutor:
     """Execute tasks on JSON Browser using Llama for natural language understanding"""
@@ -22,6 +30,11 @@ class LlamaTaskExecutor:
         self.ollama_api = OLLAMA_API_URL
         self.model = OLLAMA_MODEL
         self.session = requests.Session()
+        self.last_prompt_chars = 0
+        self.last_prompt_est_tokens = 0
+        self.last_thinking = ""
+        self.last_prompt_eval_count = 0
+        self.last_eval_count = 0
         
     def check_services(self) -> bool:
         """Check if both services are running"""
@@ -40,8 +53,14 @@ class LlamaTaskExecutor:
             # Check Ollama Service
             resp = self.session.post(
                 f"{self.ollama_api}",
-                json={"model": self.model, "prompt": "test", "stream": False},
-                timeout=5
+                json={
+                    "model": self.model,
+                    "prompt": "test",
+                    "stream": False,
+                    "think": False,
+                    "options": {"num_ctx": OLLAMA_NUM_CTX},
+                },
+                timeout=OLLAMA_CHECK_TIMEOUT
             )
             if resp.status_code != 200:
                 print("❌ Ollama Service not responding")
@@ -129,11 +148,15 @@ Return ONLY valid JSON array:"""
                     "model": self.model,
                     "prompt": prompt,
                     "stream": False,
-                    "temperature": 0.2,
-                    "top_k": 40,
-                    "top_p": 0.9
+                    "think": False,
+                    "options": {
+                        "temperature": 0.2,
+                        "top_k": 40,
+                        "top_p": 0.9,
+                        "num_ctx": OLLAMA_NUM_CTX,
+                    },
                 },
-                timeout=30
+                timeout=OLLAMA_TIMEOUT
             )
             
             if response.status_code != 200:
@@ -181,6 +204,165 @@ Return ONLY valid JSON array:"""
         except Exception as e:
             print(f"\n❌ Error: {e}")
             return []
+
+    def get_page_context(self) -> Dict[str, Any]:
+        """Read live browser state and compile rendered HTML for the model."""
+        context_response = self.session.get(
+            f"{self.browser_api}/page-context",
+            timeout=15,
+        )
+        context_response.raise_for_status()
+        context = context_response.json()
+        browser_state = context.get("browser_state", {})
+        page = compile_html(
+            context.get("html", ""),
+            url=browser_state.get("url", ""),
+            max_chars=WEBC_BUDGET,
+            selectors=True,
+        )
+        webc = page.to_dict()
+        return {
+            "state": browser_state,
+            "webc": webc,
+            "webc_budget": WEBC_BUDGET,
+        }
+
+    def ask_decision(
+        self,
+        task: str,
+        page_context: Dict[str, Any],
+        facts: List[Dict[str, Any]],
+        history: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Ask the model for exactly one action or a final answer."""
+        prompt = f"""You control a browser. Return only one JSON object.
+Use the task, rendered page JSON, facts collected so far, and action history.
+Choose exactly one action or return a final answer.
+
+Schema:
+{{"action":"navigate","params":{{"url":"https://..."}}}}
+{{"action":"click","params":{{"selector":"css"}}}}
+{{"action":"type","params":{{"selector":"css","text":"..."}}}}
+{{"action":"key","params":{{"selector":"css","key":"Enter"}}}}
+{{"action":"extract","params":{{"patterns":{{"field":{{"css":"css","all":true}}}}}}}}
+{{"action":"final","answer":"..."}}
+
+Rules:
+1. Use selectors from the page JSON when possible.
+2. Do not invent selectors or URLs.
+3. Use all:true for repeated records such as quotes or stories.
+4. Prefer extract to collect facts, then final when the task is answered.
+5. If an action failed, choose a different action or final with the limitation.
+6. Return only valid JSON. No markdown or explanation.
+
+Task: {task}
+Page JSON: {json.dumps(page_context, ensure_ascii=False)}
+Facts: {json.dumps(facts, ensure_ascii=False)}
+History: {json.dumps(history, ensure_ascii=False)}
+""".strip()
+        self.last_prompt_chars = len(prompt)
+        self.last_prompt_est_tokens = (len(prompt) + 3) // 4
+
+        try:
+            response = self.session.post(
+                self.ollama_api,
+                json={
+                    "model": self.model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "think": False,
+                    "format": "json",
+                    "options": {
+                        "temperature": 0.2,
+                        "num_ctx": OLLAMA_NUM_CTX,
+                    },
+                },
+                timeout=OLLAMA_TIMEOUT,
+            )
+            response.raise_for_status()
+            result = response.json()
+            self.last_thinking = result.get("thinking", "")
+            self.last_prompt_eval_count = result.get("prompt_eval_count", 0)
+            self.last_eval_count = result.get("eval_count", 0)
+            response_text = result.get("response", "").strip()
+            decision = json.loads(response_text)
+            if not isinstance(decision, dict) or not decision.get("action"):
+                raise ValueError("Decision must contain action")
+            return decision
+        except Exception as e:
+            return {"action": "final", "answer": f"Unable to decide next action: {e}"}
+
+    def run_iterative(self, task: str, max_steps: int = MAX_LOOP_STEPS) -> Dict[str, Any]:
+        """Run one model decision at a time against the live page."""
+        facts: List[Dict[str, Any]] = []
+        history: List[Dict[str, Any]] = []
+        prompt_sizes: List[int] = []
+        prompt_tokens = 0
+        output_tokens = 0
+        thinking_chars = 0
+
+        for step in range(1, max_steps + 1):
+            try:
+                page_context = self.get_page_context()
+            except Exception as e:
+                return {"status": "failed", "answer": str(e), "steps": history}
+
+            model_history = [
+                {
+                    "step": item.get("step"),
+                    "decision": item.get("decision"),
+                    "result": item.get("result"),
+                }
+                for item in history
+            ]
+            decision = self.ask_decision(task, page_context, facts, model_history)
+            prompt_sizes.append(self.last_prompt_chars)
+            prompt_tokens += self.last_prompt_eval_count
+            output_tokens += self.last_eval_count
+            thinking_chars += len(self.last_thinking)
+            action = decision.get("action")
+            if action == "final":
+                return {
+                    "status": "done",
+                    "answer": decision.get("answer", ""),
+                    "steps": history,
+                    "facts": facts,
+                    "prompt_chars": self.last_prompt_chars,
+                    "prompt_est_tokens": self.last_prompt_est_tokens,
+                    "prompt_sizes": prompt_sizes,
+                    "prompt_eval_count": prompt_tokens,
+                    "eval_count": output_tokens,
+                    "total_tokens": prompt_tokens + output_tokens,
+                    "thinking_chars": thinking_chars,
+                }
+
+            result = self.execute_action(decision)
+            history.append({
+                "step": step,
+                "decision": decision,
+                "page_context": page_context,
+                "result": result,
+            })
+            if result.get("success"):
+                if action == "extract":
+                    extracted = result.get("action_result", {}).get("extracted", {})
+                    facts.append({"action": action, "data": extracted})
+            else:
+                facts.append({"action": action, "error": result.get("error")})
+
+        return {
+            "status": "partial",
+            "answer": "Step limit reached",
+            "steps": history,
+            "facts": facts,
+            "prompt_chars": self.last_prompt_chars,
+            "prompt_est_tokens": self.last_prompt_est_tokens,
+            "prompt_sizes": prompt_sizes,
+            "prompt_eval_count": prompt_tokens,
+            "eval_count": output_tokens,
+            "total_tokens": prompt_tokens + output_tokens,
+            "thinking_chars": thinking_chars,
+        }
     
     def execute_action(self, action: Dict[str, Any]) -> Dict[str, Any]:
         """Execute a single browser action"""
@@ -317,6 +499,15 @@ Return ONLY valid JSON array:"""
         print(f"{'='*60}")
         print(f"✅ Task completed!")
         print(f"{'='*60}\n")
+
+    def execute_iterative_task(self, task: str) -> Dict[str, Any]:
+        """Run the live-page iterative loop for a task."""
+        result = self.run_iterative(task)
+        print(f"\nStatus: {result.get('status')}")
+        print(f"Answer: {result.get('answer')}")
+        print(f"Prompt chars: {result.get('prompt_chars', 0)}")
+        print(f"Prompt est. tokens: {result.get('prompt_est_tokens', 0)}")
+        return result
     
     def interactive_mode(self) -> None:
         """Interactive task entry mode"""
@@ -342,7 +533,7 @@ Return ONLY valid JSON array:"""
                 if not task:
                     continue
                 
-                self.execute_task(task)
+                self.execute_iterative_task(task)
             
             except KeyboardInterrupt:
                 print("\n👋 Interrupted")
