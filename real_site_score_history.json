@@ -42,5 +42,24 @@
       "quotes": "0 of 3 page-backed"
     },
     "notes": "Answer grounding rejects values not found in saved page context/facts. Hacker News titles are extracted in code from both pages."
+  },
+  "after_quotes_collection_fix": {
+    "score": "6 out of 15 page-backed",
+    "answer_passes": "6 out of 15",
+    "page_backed_passes": "6 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip with banner h1 guard",
+    "commit": "98b86b7",
+    "results_file": "real_site_loop_quotes_fix.jsonl",
+    "summary_file": "real_site_quotes_fix_summary.json",
+    "per_task": {
+      "wikipedia": "3 of 3 page-backed",
+      "pypi": "0 of 3 page-backed",
+      "github": "0 of 3 page-backed",
+      "hacker_news": "2 of 3 page-backed",
+      "quotes": "2 of 3 page-backed"
+    },
+    "notes": "Quotes collection is deterministic from three pages. Run 1 failed navigation; runs 2 and 3 passed."
   }
 }

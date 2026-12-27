@@ -1,0 +1,157 @@
+{
+  "runs": [
+    {
+      "run": 1,
+      "task": "Navigate to https://en.wikipedia.org/wiki/Python_(programming_language) and return the designer and first release year",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 22,
+      "total_tokens": 15597
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://pypi.org/project/requests/ and return the latest version and required Python version",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 18963
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://github.com/psf/requests and return the license and latest release tag",
+      "status": "failed",
+      "failure_reason": "400 Client Error: Bad Request for url: http://127.0.0.1:8000/page-context",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 73,
+      "total_tokens": 0
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://news.ycombinator.com/ and return all story titles from pages 1 and 2",
+      "status": "failed",
+      "failure_reason": "Hacker News navigation failed",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 29,
+      "total_tokens": 0
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://quotes.toscrape.com/js/ and return every quote and author from the first 3 pages",
+      "status": "failed",
+      "failure_reason": "Quotes navigation failed",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 24,
+      "total_tokens": 0
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://en.wikipedia.org/wiki/Python_(programming_language) and return the designer and first release year",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 22,
+      "total_tokens": 20301
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://pypi.org/project/requests/ and return the latest version and required Python version",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 18832
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://github.com/psf/requests and return the license and latest release tag",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 10931
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://news.ycombinator.com/ and return all story titles from pages 1 and 2",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 3295,
+      "total_tokens": 0
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://quotes.toscrape.com/js/ and return every quote and author from the first 3 pages",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 5956,
+      "total_tokens": 0
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://en.wikipedia.org/wiki/Python_(programming_language) and return the designer and first release year",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 52,
+      "total_tokens": 15594
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://pypi.org/project/requests/ and return the latest version and required Python version",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 18968
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://github.com/psf/requests and return the license and latest release tag",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 11750
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://news.ycombinator.com/ and return all story titles from pages 1 and 2",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 3241,
+      "total_tokens": 0
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://quotes.toscrape.com/js/ and return every quote and author from the first 3 pages",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 5956,
+      "total_tokens": 0
+    }
+  ],
+  "answer_passes": 6,
+  "page_backed_passes": 6,
+  "total": 15
+}
