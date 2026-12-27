@@ -61,5 +61,25 @@
       "quotes": "2 of 3 page-backed"
     },
     "notes": "Quotes collection is deterministic from three pages. Run 1 failed navigation; runs 2 and 3 passed."
+  },
+  "unseen_sites_general_loop": {
+    "status": "experimental browser agent",
+    "score": "1 out of 15 page-backed",
+    "answer_passes": "1 out of 15",
+    "page_backed_passes": "1 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip with banner h1 guard",
+    "commit": "f1678b4",
+    "results_file": "unseen_sites_results.jsonl",
+    "summary_file": "unseen_sites_summary.json",
+    "per_task": {
+      "python_downloads": "0 of 3 page-backed",
+      "crates_serde": "0 of 3 page-backed",
+      "docs_json": "1 of 3 page-backed",
+      "arxiv": "0 of 3 page-backed",
+      "lobsters": "0 of 3 page-backed"
+    },
+    "notes": "General loop only. No site-specific collectors. Playwright MCP comparison unavailable in this session."
   }
 }

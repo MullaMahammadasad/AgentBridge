@@ -1,0 +1,171 @@
+{
+  "expected": {
+    "python": "3.15.3",
+    "crates": [
+      "1.0.230",
+      "MIT OR Apache-2.0"
+    ],
+    "docs": "True",
+    "arxiv": [
+      "Attention Is All You Need",
+      "Ashish Vaswani",
+      "12 Jun 2017"
+    ],
+    "lobsters_count": 50
+  },
+  "runs": [
+    {
+      "run": 1,
+      "task": "Navigate to https://www.python.org/downloads/ and return the latest Python 3 release version",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 16,
+      "total_tokens": 11863
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://crates.io/crates/serde and return the latest version and license",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 7076
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://docs.python.org/3/library/json.html and return the default of ensure_ascii in json.dumps",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 5,
+      "total_tokens": 12282
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://arxiv.org/abs/1706.03762 and return the title, first author, and first submission date",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 17947
+    },
+    {
+      "run": 1,
+      "task": "Navigate to https://lobste.rs/ and return all story titles from pages 1 and 2",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 28366
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://www.python.org/downloads/ and return the latest Python 3 release version",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 16,
+      "total_tokens": 15768
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://crates.io/crates/serde and return the latest version and license",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 7076
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://docs.python.org/3/library/json.html and return the default of ensure_ascii in json.dumps",
+      "status": "done",
+      "failure_reason": null,
+      "passed": true,
+      "page_backed": true,
+      "answer_chars": 4,
+      "total_tokens": 12283
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://arxiv.org/abs/1706.03762 and return the title, first author, and first submission date",
+      "status": "failed",
+      "failure_reason": "Answer rejected: values not found in page data or collected facts",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 65,
+      "total_tokens": 17918
+    },
+    {
+      "run": 2,
+      "task": "Navigate to https://lobste.rs/ and return all story titles from pages 1 and 2",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 3665,
+      "total_tokens": 31144
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://www.python.org/downloads/ and return the latest Python 3 release version",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 16,
+      "total_tokens": 15748
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://crates.io/crates/serde and return the latest version and license",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 29,
+      "total_tokens": 12094
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://docs.python.org/3/library/json.html and return the default of ensure_ascii in json.dumps",
+      "status": "done",
+      "failure_reason": null,
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 5,
+      "total_tokens": 17388
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://arxiv.org/abs/1706.03762 and return the title, first author, and first submission date",
+      "status": "failed",
+      "failure_reason": "HTTPConnectionPool(host='127.0.0.1', port=8000): Read timed out. (read timeout=15)",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 82,
+      "total_tokens": 0
+    },
+    {
+      "run": 3,
+      "task": "Navigate to https://lobste.rs/ and return all story titles from pages 1 and 2",
+      "status": "failed",
+      "failure_reason": "400 Client Error: Bad Request for url: http://127.0.0.1:8000/page-context",
+      "passed": false,
+      "page_backed": false,
+      "answer_chars": 73,
+      "total_tokens": 0
+    }
+  ],
+  "answer_passes": 1,
+  "page_backed_passes": 1,
+  "total": 15
+}
