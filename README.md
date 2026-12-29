@@ -4,6 +4,8 @@ AgentBridge is an experimental, AI-oriented web automation platform. It combines
 
 > **Project status:** prototype. Browser navigation and isolated extraction/pagination demonstrations exist, but reliable end-to-end execution and production integration are not established.
 
+## Run Demo Video : https://youtu.be/um2lsdOnI2A?si=CQGBStj4M247w_Bo  
+
 ## What is implemented
 
 The repository contains:
