@@ -2,6 +2,15 @@ node_modules/
 venv/
 .venv/
 __pycache__/
+*.py[cod]
+.env
+.env.*
 profiles/
 state/
 logs/
+logs/*.log
+artifacts/*.json
+artifacts/*.csv
+state/*.json
+downloads/*
+!downloads/test_upload.txt

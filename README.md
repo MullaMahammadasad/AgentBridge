@@ -83,6 +83,18 @@ python -m pip install -e .
 python -m playwright install chromium
 ```
 
+For the login examples, provide credentials through environment variables rather
+than hardcoding them:
+
+```bash
+export HEROKU_LOGIN_USERNAME="..."
+export HEROKU_LOGIN_PASSWORD="..."
+export SANDBOX_USERNAME="..."
+export SANDBOX_PASSWORD="..."
+export QUOTES_LOGIN_USERNAME="..."
+export QUOTES_LOGIN_PASSWORD="..."
+```
+
 Pinned requirements are:
 
 - Playwright 1.40.0
