@@ -1,0 +1,85 @@
+{
+  "baseline_one_shot": {
+    "score": "0 out of 5",
+    "runs_per_task": 1,
+    "model": "qwen3.5:4b",
+    "compiler": "local webc.py substitute",
+    "notes": "Four tasks stopped at the 4096-token context limit; quotes returned one record."
+  },
+  "loop_before_fixed_webc": {
+    "score": "3 out of 15 page-backed",
+    "answer_passes": "6 out of 15",
+    "page_backed_passes": "3 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "earlier webc package",
+    "notes": "Wikipedia passed and was page-backed all three runs. GitHub passed all three runs but values were not in page context/facts. PyPI, HN, and quotes failed live-page scoring."
+  },
+  "fixed_webc": {
+    "score": "6 out of 15 page-backed",
+    "answer_passes": "9 out of 15",
+    "page_backed_passes": "6 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip",
+    "results_file": "real_site_loop_fixed.jsonl",
+    "notes": "Wikipedia and quotes passed all three runs with page-backed values. GitHub answered correctly all three runs but values were not present in saved page context/facts. PyPI and HN failed live-page scoring."
+  },
+  "after_webc_banner_fix": {
+    "score": "8 out of 15 page-backed",
+    "answer_passes": "8 out of 15",
+    "page_backed_passes": "8 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip with banner h1 guard",
+    "commit": "8c33a96",
+    "results_file": "real_site_loop_after_fix.jsonl",
+    "per_task": {
+      "wikipedia": "3 of 3 page-backed",
+      "pypi": "1 of 3 page-backed",
+      "github": "2 of 3 page-backed",
+      "hacker_news": "2 of 3 page-backed",
+      "quotes": "0 of 3 page-backed"
+    },
+    "notes": "Answer grounding rejects values not found in saved page context/facts. Hacker News titles are extracted in code from both pages."
+  },
+  "after_quotes_collection_fix": {
+    "score": "6 out of 15 page-backed",
+    "answer_passes": "6 out of 15",
+    "page_backed_passes": "6 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip with banner h1 guard",
+    "commit": "98b86b7",
+    "results_file": "real_site_loop_quotes_fix.jsonl",
+    "summary_file": "real_site_quotes_fix_summary.json",
+    "per_task": {
+      "wikipedia": "3 of 3 page-backed",
+      "pypi": "0 of 3 page-backed",
+      "github": "0 of 3 page-backed",
+      "hacker_news": "2 of 3 page-backed",
+      "quotes": "2 of 3 page-backed"
+    },
+    "notes": "Quotes collection is deterministic from three pages. Run 1 failed navigation; runs 2 and 3 passed."
+  },
+  "unseen_sites_general_loop": {
+    "status": "experimental browser agent",
+    "score": "1 out of 15 page-backed",
+    "answer_passes": "1 out of 15",
+    "page_backed_passes": "1 out of 15",
+    "runs_per_task": 3,
+    "model": "qwen3.5:4b",
+    "compiler": "webc_fixed.zip with banner h1 guard",
+    "commit": "f1678b4",
+    "results_file": "unseen_sites_results.jsonl",
+    "summary_file": "unseen_sites_summary.json",
+    "per_task": {
+      "python_downloads": "0 of 3 page-backed",
+      "crates_serde": "0 of 3 page-backed",
+      "docs_json": "1 of 3 page-backed",
+      "arxiv": "0 of 3 page-backed",
+      "lobsters": "0 of 3 page-backed"
+    },
+    "notes": "General loop only. No site-specific collectors. Playwright MCP comparison unavailable in this session."
+  }
+}

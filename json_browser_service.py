@@ -10,7 +10,6 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Optional, Dict
 from fastapi import FastAPI, HTTPException, WebSocket, Query
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 import uvicorn
@@ -18,7 +17,7 @@ import uvicorn
 from json_browser import JSONBrowser
 from json_browser.validators import (
     NavigateRequest, ClickRequest, TypeRequest, ExtractRequest,
-    ExecuteScriptRequest, SwitchTabRequest, ChromiumModeRequest
+    SwitchTabRequest, ChromiumModeRequest
 )
 from json_browser.logger import get_logger
 
@@ -34,6 +33,12 @@ active_mode: str = "fresh"
 class KeyRequest(BaseModel):
     selector: str
     key: str
+
+
+class WaitForRequest(BaseModel):
+    selector: str
+    timeout: int = 5000
+    state: str = "visible"
 
 
 @asynccontextmanager
@@ -69,16 +74,6 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
-
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 
 def _get_active_browser() -> JSONBrowser:
     """Get currently active browser instance"""
@@ -213,17 +208,36 @@ async def screenshot(full_page: bool = False) -> Dict:
         raise HTTPException(status_code=400, detail=str(e))
 
 
-# ===== Execute Script =====
+# ===== Page Context =====
 
-@app.post("/execute-script")
-async def execute_script(req: ExecuteScriptRequest) -> Dict:
-    """Execute JavaScript"""
+@app.get("/page-context")
+async def page_context() -> Dict:
+    """Return read-only rendered HTML and browser state."""
     try:
         browser = _get_active_browser()
-        result = await browser.execute_script(req.script, req.args)
+        await browser.bridge.ensure_page()
+        html = await browser.bridge.get_html()
+        state = await browser.get_state()
+        return {
+            "html": html,
+            "browser_state": state.get("browser_state", {}),
+        }
+    except Exception as e:
+        logger.error(f"Page context error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ===== Wait =====
+
+@app.post("/wait_for")
+async def wait_for(req: WaitForRequest) -> Dict:
+    """Wait for an element"""
+    try:
+        browser = _get_active_browser()
+        result = await browser.wait_for(req.selector, timeout=req.timeout, state=req.state)
         return result
     except Exception as e:
-        logger.error(f"Script error: {e}")
+        logger.error(f"Wait error: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 
@@ -368,4 +382,4 @@ if __name__ == "__main__":
     
     logger.info(f"Starting service on port {port}")
     
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host="127.0.0.1", port=port)

@@ -1,0 +1,6 @@
+Baseline: 0 out of 5
+Date: 2026-12-26
+Runner: llama_task_executor.py one-shot executor
+Model: qwen3.5:4b
+Context: 4096 total tokens
+Result: Four tasks never reached the browser; quotes returned only the first record.
